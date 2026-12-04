@@ -63,17 +63,24 @@
         update: true
         force: true
 
-    - name: Install bundler and project gems
+    - name: Install bundler
+      ansible.builtin.command: gem install bundler -v 4.0.8 --no-document
+      args:
+        creates: /usr/local/bin/bundle
+
+    - name: Install project gems
       ansible.builtin.shell: |
-        gem install bundler -v 4.0.8 --no-document
-        cd {{ app_dest }}
         bundle config set --local path vendor/bundle
-        bundle install
+        bundle check || bundle install
+      args:
+        chdir: "{{ app_dest }}"
+      register: bundle_result
+      changed_when: "'Bundle complete' in bundle_result.stdout"
 
     - name: Build static Jekyll site
       ansible.builtin.command:
         cmd: >
-          /usr/local/bin/bundle exec jekyll build
+          bundle exec jekyll build
           --baseurl /{{ location_url }}
           --destination {{ site_dest }}
         chdir: "{{ app_dest }}"
