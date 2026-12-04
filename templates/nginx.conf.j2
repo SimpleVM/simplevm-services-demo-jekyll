@@ -1,8 +1,17 @@
+# Managed by Ansible. Do not edit by hand.
+
 server {
     listen {{ app_port }};
 
-    location /{{ location_url }} {
-        alias /srv/jekyll-demo/site/;
+    # Keep redirects relative so they work behind the SimpleVM reverse proxy
+    absolute_redirect off;
+
+    location = /{{ location_url }} {
+        return 301 /{{ location_url }}/;
+    }
+
+    location /{{ location_url }}/ {
+        alias {{ site_dest }}/;
         try_files $uri $uri/ =404;
     }
 }
