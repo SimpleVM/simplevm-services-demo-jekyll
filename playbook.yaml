@@ -55,7 +55,7 @@
           or ensure /etc/simplevm/metadata.json contains a location_url field.
         success_msg: "location_url='{{ location_url }}'"
 
-    - name: Clone Jekyll repository
+    - name: Pull repository into service directory
       ansible.builtin.git:
         repo: "{{ repo_url }}"
         dest: "{{ repo_dest }}"
