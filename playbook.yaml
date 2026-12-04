@@ -14,19 +14,16 @@
     location_url_from_cli: "{{ location_url | default('', true) | length > 0 }}"
 
   tasks:
-    - name: Install Ruby, Nginx and build dependencies
+    - name: Install dependencies
       ansible.builtin.apt:
+        update_cache: true
         name:
           - ruby-full
           - build-essential
           - zlib1g-dev
           - nginx
-          - git
           - jq
         state: present
-        update_cache: true
-        cache_valid_time: 3600
-        lock_timeout: 120
 
     - name: Fetch latest SimpleVM metadata
       ansible.builtin.shell: bash /etc/simplevm/utils/get_metadata.sh
