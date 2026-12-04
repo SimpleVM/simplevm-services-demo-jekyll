@@ -5,15 +5,12 @@
 
   vars:
     repo_url: "https://github.com/SimpleVM/simplevm-services-demo-jekyll.git"
+    repo_dest: "/opt/simplevm-services-demo-jekyll"
     repo_version: "master"
-
+    app_dest: "{{ repo_dest }}/app"
+    site_dest: "/srv/jekyll-demo/site"
     app_port: 3838
     location_url: ""
-
-    base_dir: "/srv/jekyll-demo"
-    repo_dir: "{{ base_dir }}/repo"
-    app_dir: "{{ repo_dir }}/app"
-    site_dir: "{{ base_dir }}/site"
     location_url_from_cli: "{{ location_url | default('', true) | length > 0 }}"
 
   tasks:
@@ -64,7 +61,7 @@
     - name: Clone Jekyll repository
       ansible.builtin.git:
         repo: "{{ repo_url }}"
-        dest: "{{ repo_dir }}"
+        dest: "{{ repo_dest }}"
         version: "{{ repo_version }}"
         update: true
         force: true
@@ -72,7 +69,7 @@
     - name: Install bundler and project gems
       ansible.builtin.shell: |
         gem install bundler -v 4.0.8 --no-document
-        cd {{ app_dir }}
+        cd {{ app_dest }}
         bundle config set --local path vendor/bundle
         bundle install
 
@@ -81,8 +78,8 @@
         cmd: >
           /usr/local/bin/bundle exec jekyll build
           --baseurl /{{ location_url }}
-          --destination {{ site_dir }}
-        chdir: "{{ app_dir }}"
+          --destination {{ site_dest }}
+        chdir: "{{ app_dest }}"
 
     - name: Deploy Nginx configuration
       ansible.builtin.template:
