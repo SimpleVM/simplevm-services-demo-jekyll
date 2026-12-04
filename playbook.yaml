@@ -5,13 +5,15 @@
 
   vars:
     repo_url: "https://github.com/SimpleVM/simplevm-services-demo-jekyll.git"
-    repo_dest: "/opt/simplevm-services-demo-jekyll"
     repo_version: "master"
-    app_dest: "{{ repo_dest }}/app"
-    site_dest: "/srv/jekyll-demo/site"
+
     app_port: 3838
     location_url: ""
     location_url_from_cli: "{{ location_url | default('', true) | length > 0 }}"
+
+    repo_dest: "/opt/simplevm-services-demo-jekyll"
+    app_dest: "{{ repo_dest }}/app"
+    site_dest: "/srv/jekyll-demo/site"
 
   tasks:
     - name: Install dependencies
