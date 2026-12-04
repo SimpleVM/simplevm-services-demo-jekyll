@@ -14,11 +14,7 @@
     repo_dir: "{{ base_dir }}/repo"
     app_dir: "{{ repo_dir }}/app"
     site_dir: "{{ base_dir }}/site"
-
-  pre_tasks:
-    - name: Check if location_url was passed via -e
-      ansible.builtin.set_fact:
-        location_url_from_cli: "{{ location_url != '' }}"
+    location_url_from_cli: "{{ location_url | default('', true) | length > 0 }}"
 
   tasks:
     - name: Install Ruby, Nginx and build dependencies
