@@ -5,7 +5,7 @@
 
   vars:
     repo_url: "https://github.com/SimpleVM/simplevm-services-demo-jekyll.git"
-    repo_version: "master"
+    repo_version: "fix/deployment"
 
     app_port: 3838
     location_url: ""
