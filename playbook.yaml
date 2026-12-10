@@ -5,39 +5,60 @@
 
   vars:
     repo_url: "https://github.com/SimpleVM/simplevm-services-demo-jekyll.git"
-    repo_dest: "/home/{{ ansible_user }}/jekyll-demo"
-    repo_version: "master"
+    repo_version: "fix/deployment"
+
     app_port: 3838
+    location_url: ""
+    location_url_from_cli: "{{ location_url | default('', true) | length > 0 }}"
+
+    repo_dest: "/opt/simplevm-services-demo-jekyll"
+    app_dest: "{{ repo_dest }}/app"
+    site_dest: "/srv/jekyll-demo/site"
 
   tasks:
-    - name: Update apt cache
+    - name: Install dependencies
       ansible.builtin.apt:
         update_cache: true
-
-    - name: Install Ruby and build dependencies
-      ansible.builtin.apt:
         name:
+          - git
           - ruby-full
           - build-essential
           - zlib1g-dev
+          - nginx
+          - jq
         state: present
 
-    - name: Ensure GEM_HOME export exists in .bashrc
-      become: false
-      ansible.builtin.lineinfile:
-        path: "/home/{{ ansible_user }}/app/.bashrc"
-        line: 'export GEM_HOME="$HOME/gems"'
-        create: true
+    - name: Fetch latest SimpleVM metadata
+      ansible.builtin.command: bash /etc/simplevm/utils/get_metadata.sh
+      changed_when: false
+      failed_when: false
+      when: not location_url_from_cli
 
-    - name: Ensure gems bin path export exists in .bashrc
-      become: false
-      ansible.builtin.lineinfile:
-        path: "/home/{{ ansible_user }}/app/.bashrc"
-        line: 'export PATH="$HOME/gems/bin:$PATH"'
-        create: true
+    - name: Read location_url from metadata.json
+      ansible.builtin.shell: jq -r '.location_url // empty' /etc/simplevm/metadata.json 2>/dev/null
+      register: location_url_raw
+      changed_when: false
+      failed_when: false
+      when: not location_url_from_cli
 
-    - name: Clone or update Jekyll repository
-      become: false
+    - name: Use location_url from metadata as subpath
+      ansible.builtin.set_fact:
+        location_url: "{{ location_url_raw.stdout }}"
+      when:
+        - not location_url_from_cli
+        - location_url_raw is defined
+        - location_url_raw.stdout | length > 0
+
+    - name: Ensure location_url is set
+      ansible.builtin.assert:
+        that: location_url | length > 0
+        fail_msg: >-
+          location_url is not set.
+          Either pass -e "location_url=<subpath>"
+          or ensure /etc/simplevm/metadata.json contains a location_url field.
+        success_msg: "location_url='{{ location_url }}'"
+
+    - name: Pull repository into service directory
       ansible.builtin.git:
         repo: "{{ repo_url }}"
         dest: "{{ repo_dest }}"
@@ -45,37 +66,53 @@
         update: true
         force: true
 
-    - name: Install bundler and jekyll into user gem home
-      become: false
-      ansible.builtin.shell: |
-        export GEM_HOME="$HOME/gems"
-        export PATH="$HOME/gems/bin:$PATH"
-        gem install bundler jekyll
+    - name: Install bundler
+      ansible.builtin.command: gem install bundler -v 4.0.8 --no-document
       args:
-        executable: /bin/bash
+        creates: /usr/local/bin/bundle
 
-    - name: Install project gems with bundler
-      become: false
+    - name: Install project gems
       ansible.builtin.shell: |
-        export GEM_HOME="$HOME/gems"
-        export PATH="$HOME/gems/bin:$PATH"
-        bundle install
+        bundle config set --local path vendor/bundle
+        bundle check || bundle install
       args:
-        chdir: "{{ repo_dest }}/app"
-        executable: /bin/bash
+        chdir: "{{ app_dest }}"
+      register: bundle_result
+      changed_when: "'Bundle complete' in bundle_result.stdout"
 
-    - name: Stop running Jekyll process if present
-      ansible.builtin.shell: |
-        pkill -f "bundle exec [j]ekyll serve" || true
-      changed_when: false
+    - name: Build static Jekyll site
+      ansible.builtin.command:
+        cmd: >
+          bundle exec jekyll build
+          --baseurl /{{ location_url }}
+          --destination {{ site_dest }}
+        chdir: "{{ app_dest }}"
+      changed_when: true
 
-    - name: Start Jekyll in background on port 4000
-      become: false
-      ansible.builtin.shell: |
-        export GEM_HOME="$HOME/gems"
-        export PATH="$HOME/gems/bin:$PATH"
-        nohup bundle exec jekyll serve --host 0.0.0.0 --port {{ app_port }} \
-          > "{{ repo_dest }}/jekyll.log" 2>&1 &
-      args:
-        chdir: "{{ repo_dest }}/app"
-        executable: /bin/bash
+    - name: Deploy Nginx configuration
+      ansible.builtin.template:
+        src: templates/nginx.conf.j2
+        dest: /etc/nginx/sites-available/jekyll-demo
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Reload Nginx
+
+    - name: Enable Jekyll site
+      ansible.builtin.file:
+        src: /etc/nginx/sites-available/jekyll-demo
+        dest: /etc/nginx/sites-enabled/jekyll-demo
+        state: link
+      notify: Reload Nginx
+
+    - name: Ensure Nginx is enabled and running
+      ansible.builtin.systemd:
+        name: nginx
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Reload Nginx
+      ansible.builtin.systemd:
+        name: nginx
+        state: reloaded

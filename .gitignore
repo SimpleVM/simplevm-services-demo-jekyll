@@ -1,2 +1,6 @@
 inventory.ini
-
+app/_site/
+app/.jekyll-cache/
+app/.sass-cache/
+app/.bundle/
+app/vendor/
